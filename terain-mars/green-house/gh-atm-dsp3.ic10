@@ -1,0 +1,43 @@
+# terain-mars/green-house/gh-atm-dsp.ic10
+# Displays greenhouse channel 1 CO2, O2, pollutant ratio, and pressure readings.
+alias CO2DSP r0
+alias O2DSP r1
+alias PolDSP r2
+alias PressDsp r3
+define GasSNS HASH("StructureGasSensor")
+define SensorName HASH("ch3-gas-sns")
+
+lbn CO2DSP HASH("ModularDeviceLEDdisplay3") HASH("ch3-atm-co2-dsp") ReferenceId Minimum
+lbn O2DSP HASH("ModularDeviceLEDdisplay3") HASH("ch3-atm-o2-dsp") ReferenceId Minimum
+lbn PolDSP HASH("ModularDeviceLEDdisplay3") HASH("ch3-atm-pol-dsp") ReferenceId Minimum
+lbn PressDsp HASH("ModularDeviceLEDdisplay3") HASH("ch3-atm-press-dsp") ReferenceId Minimum
+
+s CO2DSP Color Color.Yellow
+s CO2DSP Mode DisplayMode.Percent 
+s O2DSP Color Color.White
+s O2DSP Mode DisplayMode.Percent 
+s PolDSP Color Color.Red
+s PolDSP Mode DisplayMode.Percent 
+
+s PressDsp Mode DisplayMode.Pa
+s PressDsp Color Color.Orange 
+
+main:
+    lbn r15 GasSNS SensorName Pressure Average
+    mul r14 r15 1000
+    s PressDsp Setting r14
+
+    move r15 1
+    lbn r14 GasSNS SensorName RatioOxygen Average
+    s O2DSP Setting r14
+    sub r15 r15 r14
+
+    lbn r14 GasSNS SensorName RatioCarbonDioxide Average
+    s CO2DSP Setting r14
+    sub r15 r15 r14
+
+    s PolDSP Setting r15
+
+    sleep 1
+j main
+
