@@ -1,0 +1,87 @@
+# terain-mars/green-house/gh-grow-light-ctrl-3.ic10
+# Controls all greenhouse grow lights from console switch and dial.
+# On every day to night transition, if enabled, light stays off for the
+# configured number of minutes and then turns back on.
+# All lights are controled by the same dial
+define SLEEPxTIME 1
+define MINUTExSECONDS 60
+define Light.hash HASH("StructureGrowLight")
+define Switch.hash HASH("ModularDeviceFlipSwitch")
+define Dial.hash HASH("ModularDeviceDialSmall")
+define Sensor.hash HASH("StructureDaylightSensor")
+define Sensor.name HASH("gh-daylight-sns")
+
+alias Sensor.rid r1
+alias isDay r2
+alias onNightStarted r3
+alias Switch.rid r5
+alias Dial.rid r6
+alias Delay r7
+alias SwitchOn r8
+alias Return r9
+
+move isDay 0
+move Sensor.rid 0
+
+jal setup
+main:
+    sleep SLEEPxTIME
+    jal detectNightStartedEvent
+    jal updateLights
+j main
+
+detectNightStartedEvent:
+    move onNightStarted  0
+    l r15 Sensor.rid Activate
+    beq r15 isDay ra
+    beqz r15 setNight
+        move isDay 1
+    j ra
+setNight:
+    move isDay 0
+    move onNightStarted 1
+j ra
+
+lightOn:
+    beqz onNightStarted if_not_night_started
+        l Delay Dial.rid Setting
+        mul Delay Delay MINUTExSECONDS
+        j end_if_night
+if_not_night_started:
+        sub Delay Delay SLEEPxTIME
+        max Delay Delay 0
+end_if_night:
+    seqz r15 Delay
+    breq r15 SwitchOn 3
+        move SwitchOn r15
+        sb Light.hash On SwitchOn
+j ra
+
+lightOff:
+    beqz SwitchOn ra
+    move SwitchOn 0
+    move Delay 0
+    sb Light.hash On SwitchOn
+j ra
+
+
+updateLights:
+    move Return ra
+    l r15 Switch.rid On
+    breqz r15 3
+        jal lightOn
+    jr 2
+        jal lightOff
+    move ra Return
+j ra
+
+setup:
+    lbn Switch.rid Switch.hash HASH("gh3-glight-sw") ReferenceId Minimum
+    lbn Dial.rid Dial.hash HASH("gh3-glight-dial") ReferenceId Minimum
+    lbn Sensor.rid Sensor.hash Sensor.name ReferenceId Minimum
+    l isDay Sensor.rid Activate
+    move Delay 0 
+    l SwitchOn Switch.rid On
+    sb Light.hash On SwitchOn
+j ra
+
