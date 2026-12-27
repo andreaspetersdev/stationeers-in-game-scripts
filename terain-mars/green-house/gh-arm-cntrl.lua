@@ -2,7 +2,7 @@
 -- Arm is controlled by type of seed and 3-position controller
 local LT = ic.enums.LogicType
 local ST = ic.enums.LogicSlotType
-local AMOUNT_OF_SEEDS = 50
+local PLANT_COUNT = 50
 local OUTPUT_ADDRESS = 51
 local INPUT_ADDRESS = 52
 
@@ -81,6 +81,14 @@ local ConsoleState = {
     Off = 3,
 }
 
+local PlantState = {
+    Empty = 0,
+    Growing = 1,
+    Seeding = 2,
+    Mature = 3,
+    Dead = 10
+}
+
 local Console = {}
 Console.__index = Console
 
@@ -143,6 +151,7 @@ function Device.new()
             sw_to_store = ic.find("gh3-console-sw-to-store")
         }, Console),
         plants = {},
+        plants_stat = {}
     }, Device)
 
     self.console:init()
@@ -153,10 +162,11 @@ function Device.new()
     ic.write_id(self.gh_sorter, LT.SettingOutput, 0)
     ic.write_id(self.gh_sorter, LT.Mode, 0)
 
-    for index = 1, AMOUNT_OF_SEEDS do
+    for index = 1, PLANT_COUNT do
         self.plants[index] = {
+            station = index,
             id = ic.find("gh3-plant-" .. index),
-            status = 0,
+            state = PlantState.Empty,
         }
     end
 
@@ -184,9 +194,49 @@ function Device:proceedSorter()
     ic.write_id(self.gh_output, LT.Open, 0)
 end
 
+function Device:getPlantState(id)
+    if ic.read_slot_id(id, 0, ST.Occupied) ~= 1 then
+        return PlantState.Empty
+    end
+
+    if ic.read_slot_id(id, 0, ST.Health) == 0 then
+        return PlantState.Dead
+    end
+
+    local seeding = ic.read_slot_id(id, 0, ST.Seeding)
+    if seeding == 1 then
+        return PlantState.Seeding
+    end
+
+    -- Wait for the seeding stage before harvesting.
+    if seeding == -1 then
+        return PlantState.Growing
+    end
+
+    if ic.read_slot_id(id, 0, ST.Mature) == 1 then
+        return PlantState.Mature
+    end
+
+    return PlantState.Growing
+end
+
+function Device:collectPlantsData()
+    local stats = self.plants_stat
+
+    for _, state in pairs(PlantState) do
+        stats[state] = 0
+    end
+
+    for _, plant in ipairs(self.plants) do
+        plant.state = self:getPlantState(plant.id)
+        stats[plant.state] = stats[plant.state] + 1
+    end
+end
+
 local device = Device.new()
 
 function tick(dt)
     device.console:proceed()
     device:proceedSorter()
+    device:collectPlantsData()
 end
